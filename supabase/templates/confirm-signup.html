@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Verify your MetaNotes email</title>
+</head>
+<body style="margin:0;padding:0;background:#f2eee8;color:#242127;font-family:Arial,sans-serif;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">Confirm your email to open your MetaNotes workspace.</div>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f2eee8;">
+    <tr><td align="center" style="padding:32px 16px;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#fffdf8;border:1px solid #ddd5ca;border-radius:12px;">
+        <tr><td style="padding:32px 32px 0;">
+          <table role="presentation" cellspacing="0" cellpadding="0">
+            <tr>
+              <td style="padding-right:12px;"><img src="{{ .SiteURL }}/metanotes-email-logo.png" width="40" height="40" alt="" style="display:block;border:0;border-radius:6px;"></td>
+              <td style="font: bold 25px Georgia,serif;color:#242127;">MetaNotes</td>
+            </tr>
+          </table>
+        </td></tr>
+        <tr><td style="padding:28px 32px 32px;">
+          <h1 style="margin:0 0 16px;font:normal 32px/1.16 Georgia,serif;color:#242127;">Verify your email</h1>
+          <p style="margin:0 0 24px;font-size:16px;line-height:1.6;color:#514851;">Confirm this email address to open your workspace and start writing notes and planning your day.</p>
+          <table role="presentation" cellspacing="0" cellpadding="0"><tr>
+            <td bgcolor="#634654" style="border-radius:6px;"><a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}" style="display:inline-block;padding:14px 22px;color:#ffffff;background:#634654;border-radius:6px;font-size:16px;font-weight:bold;text-decoration:none;">Verify email</a></td>
+          </tr></table>
+          <p style="margin:24px 0 8px;font-size:13px;line-height:1.55;color:#514851;">If the button doesn’t open, copy this link into your browser.</p>
+          <p style="margin:0;font-size:13px;line-height:1.55;word-break:break-all;"><a style="color:#634654;" href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}">{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}</a></p>
+        </td></tr>
+        <tr><td style="padding:18px 32px;border-top:1px solid #e9e1d7;font-size:13px;line-height:1.5;color:#615761;">If you didn’t create a MetaNotes account, you can ignore this email.</td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>

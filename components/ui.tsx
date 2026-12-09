@@ -1,5 +1,5 @@
 "use client";
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import {
   ArrowUpRight,
   X,
@@ -61,6 +61,7 @@ export function Modal({
   wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   useLayoutEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
@@ -74,6 +75,7 @@ export function Modal({
   return (
     <dialog
       ref={ref}
+      aria-labelledby={titleId}
       className={"modal " + (wide ? "wide" : "")}
       onCancel={(event) => {
         event.preventDefault();
@@ -85,7 +87,7 @@ export function Modal({
     >
       <div className="modal-inner">
         <div className="modal-head">
-          <h2>{title}</h2>
+          <h2 id={titleId}>{title}</h2>
           <IconButton label="Close dialog" onClick={close}>
             <X size={19} />
           </IconButton>
@@ -193,12 +195,14 @@ export function TaskRow({
   entry,
   toggle,
   open,
+  source,
   draggable,
   drop,
 }: {
   entry: Entry;
   toggle: () => void;
   open: () => void;
+  source?: { title: string; open: () => void };
   draggable?: boolean;
   drop?: (id: string) => void;
 }) {
@@ -237,6 +241,11 @@ export function TaskRow({
       >
         {entry.title}
       </button>
+      {source && (
+        <button type="button" className="button small task-source" title={source.title} aria-label={`Open source note: ${source.title}`} onClick={source.open}>
+          Source note
+        </button>
+      )}
       <Category name={entry.category} />
       {entry.minutes > 0 && (
         <span className="task-time muted">{duration(entry.minutes)}</span>

@@ -65,17 +65,55 @@ export function fromRow(row: {
   });
 }
 export function sameOrigin(request: Request) {
-  return (
-    request.headers.get("origin") ===
-    new URL(process.env.APP_URL || request.url).origin
-  );
+  const origin = request.headers.get("origin");
+  if (!origin || request.headers.get("sec-fetch-site") === "cross-site") return false;
+  try {
+    const caller = new URL(origin);
+    const target = new URL(request.url);
+    if (caller.origin !== origin) return false;
+    if (caller.origin === target.origin) return true;
+    if (process.env.APP_URL && caller.origin === new URL(process.env.APP_URL).origin) return true;
+    const loopback = new Set(["localhost", "127.0.0.1", "[::1]"]);
+    return loopback.has(caller.hostname) && loopback.has(target.hostname) &&
+      caller.protocol === target.protocol && caller.port === target.port;
+  } catch {
+    return false;
+  }
 }
 export const failure = (error: string, status: number) =>
   Response.json({ error }, { status });
+export async function boundedBody(request: Request, limit: number) {
+  const length = Number(request.headers.get("content-length"));
+  if (length > limit) return null;
+  const reader = request.body?.getReader();
+  if (!reader) return null;
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (let part = await reader.read(); !part.done; part = await reader.read()) {
+      size += part.value.byteLength;
+      if (size > limit) {
+        void reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(part.value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const body = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return body;
+}
+
 export async function safeJson(request: Request) {
   try {
-    const content = await request.text();
-    return content.length <= 560_000 ? (JSON.parse(content) as unknown) : null;
+    const body = await boundedBody(request, 560_000);
+    return body ? (JSON.parse(new TextDecoder().decode(body)) as unknown) : null;
   } catch {
     return null;
   }

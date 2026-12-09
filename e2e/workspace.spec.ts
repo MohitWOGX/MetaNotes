@@ -1,5 +1,28 @@
 import { expect, test, type Page } from "@playwright/test";
 
+test("About opens without leaving the workspace", async ({ page }) => {
+  await page.goto("/demo");
+  const profile = page.locator(".sidebar .profile");
+  const sidebarVisible = await profile.isVisible();
+  const dialog = page.getByRole("dialog");
+  if (sidebarVisible) {
+    await profile.click();
+  } else {
+    await page.getByRole("button", { name: "Open navigation" }).click();
+    await dialog.getByRole("button", { name: "Workspace account" }).click();
+  }
+  await dialog.getByRole("button", { name: "About MetaNotes" }).click();
+  await expect(dialog).toHaveAccessibleName("About MetaNotes");
+  await expect(page).toHaveURL(/\/demo$/);
+  await dialog.getByRole("button", { name: "Back to workspace" }).click();
+  await expect(dialog).toHaveCount(0);
+  if (sidebarVisible) {
+    await page.locator(".sidebar").getByRole("button", { name: "About MetaNotes" }).click();
+    await expect(dialog).toHaveAccessibleName("About MetaNotes");
+    await expect(page).toHaveURL(/\/demo$/);
+  }
+});
+
 test("the 3D loading mark honors reduced-motion preferences", async ({
   browser,
   baseURL,

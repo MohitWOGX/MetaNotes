@@ -13,6 +13,7 @@ const schema = z.object({
   action: z.enum([
     "signin",
     "signup",
+    "resend",
     "reset",
     "password",
     "signout",
@@ -37,12 +38,12 @@ export async function POST(request: Request) {
       400,
     );
   const { action, email, password } = input.data;
-  const origin = new URL(process.env.APP_URL || request.url).origin;
+  const origin = request.headers.get("origin")!;
   const callback = origin + "/auth/callback";
   const supabase = await serverClient();
   if (action === "signout") {
-    await supabase.auth.signOut();
-    return Response.json({});
+    const { error } = await supabase.auth.signOut({ scope: "local" });
+    return error ? failure("Could not log out. Please try again.", 502) : Response.json({});
   }
   if (action === "google") {
     if (process.env.ENABLE_GOOGLE_SIGN_IN !== "true")
@@ -113,6 +114,21 @@ export async function POST(request: Request) {
       ? failure("Could not send the reset request. Please retry later.", 400)
       : Response.json({});
   }
+  if (action === "resend") {
+    if (!email) return failure("Enter your email address.", 400);
+    const { error } = await supabase.auth.resend({
+      type: "signup",
+      email,
+      options: { emailRedirectTo: callback },
+    });
+    if (error?.status === 429)
+      return failure("Too many email requests. Wait a minute and try again.", 429);
+    if (error?.code === "email_address_not_authorized")
+      return failure("This address cannot receive email from the current verification sender.", 503);
+    if (error && (error.status ?? 0) >= 500)
+      return failure("The verification sender is unavailable. Try again later.", 503);
+    return Response.json({});
+  }
   if (!email || !password)
     return failure("Enter an email address and password.", 400);
   const result =
@@ -123,6 +139,12 @@ export async function POST(request: Request) {
           options: { emailRedirectTo: callback },
         })
       : await supabase.auth.signInWithPassword({ email, password });
+  if (result.error?.status === 429)
+    return failure("Too many requests. Wait a minute and try again.", 429);
+  if (action === "signup" && result.error?.code === "email_address_not_authorized")
+    return failure("This address cannot receive email from the current verification sender.", 503);
+  if (action === "signup" && (result.error?.status ?? 0) >= 500)
+    return failure("Account creation is temporarily unavailable. Try again later.", 503);
   if (result.error)
     return failure(
       action === "signup"

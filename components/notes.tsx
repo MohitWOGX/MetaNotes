@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { EditorContent, useEditor, type JSONContent } from "@tiptap/react";
+import { Markdown, MarkdownManager } from "@tiptap/markdown";
 import { BubbleMenu } from "@tiptap/react/menus";
 import StarterKit from "@tiptap/starter-kit";
 import { TaskList, TaskItem } from "@tiptap/extension-list";
@@ -19,7 +20,7 @@ import {
   Star,
   Undo,
 } from "lucide-react";
-import { displayDay, type Draft, type Entry } from "@/lib/model";
+import { makeEntry, displayDay, type Draft, type Entry } from "@/lib/model";
 import { download, Empty, IconButton, Modal, post } from "./ui";
 
 export function noteText(content: unknown): string {
@@ -29,59 +30,19 @@ export function noteText(content: unknown): string {
   const inline = node.type === "paragraph" || node.type === "heading";
   return (node.content ?? []).map(noteText).join(inline ? "" : "\n");
 }
+const noteExtensions = [
+  StarterKit.configure({ link: { openOnClick: false } }),
+  TaskList,
+  TaskItem.configure({ nested: true }),
+  TableKit,
+  Image,
+];
+const markdown = new MarkdownManager({ extensions: noteExtensions });
+
 export function noteMarkdown(content: unknown): string {
-  if (!content || typeof content !== "object") return "";
-  const node = content as JSONContent;
-  if (node.type === "text")
-    return (node.marks ?? []).reduce(
-      (value, mark) =>
-        mark.type === "bold"
-          ? "**" + value + "**"
-          : mark.type === "italic"
-            ? "*" + value + "*"
-            : mark.type === "code"
-              ? "`" + value + "`"
-              : mark.type === "link" && typeof mark.attrs?.href === "string"
-                ? "[" + value + "](" + mark.attrs.href + ")"
-                : value,
-      node.text ?? "",
-    );
-  const items = (node.content ?? []).map(noteMarkdown);
-  if (node.type === "heading")
-    return "#".repeat(node.attrs?.level ?? 1) + " " + items.join("");
-  if (
-    node.type === "bulletList" ||
-    node.type === "orderedList" ||
-    node.type === "taskList"
-  )
-    return items
-      .map(
-        (line, index) =>
-          (node.type === "orderedList"
-            ? index + 1 + ". "
-            : node.type === "bulletList"
-              ? "- "
-              : "") + line,
-      )
-      .join("\n");
-  if (node.type === "taskItem")
-    return "- [" + (node.attrs?.checked ? "x" : " ") + "] " + items.join(" ");
-  if (node.type === "blockquote")
-    return items
-      .join("\n")
-      .split("\n")
-      .map((line) => "> " + line)
-      .join("\n");
-  if (node.type === "codeBlock") return "```\n" + items.join("") + "\n```";
-  if (node.type === "horizontalRule") return "---";
-  if (node.type === "image")
-    return (
-      "![" + (node.attrs?.alt ?? "") + "](" + (node.attrs?.src ?? "") + ")"
-    );
-  return items.join(
-    node.type === "paragraph" ? "" : node.type === "doc" ? "\n\n" : "\n",
-  );
+  return content && typeof content === "object" ? markdown.serialize(content as JSONContent) : "";
 }
+
 const actions = [
   "Summarize note",
   "Improve writing",
@@ -103,8 +64,10 @@ function NoteEditor({
   focused,
   setFocused,
   recoveryScope,
+  taskFromNote,
 }: {
   note: Entry;
+  taskFromNote: (text: string) => void;
   save: (e: Entry, q?: boolean) => Promise<boolean>;
   edit: () => void;
   demo: boolean;
@@ -126,13 +89,7 @@ function NoteEditor({
   const [retry, setRetry] = useState(0);
   const restored = useRef(false);
   const editor = useEditor({
-    extensions: [
-      StarterKit.configure({ link: { openOnClick: false } }),
-      TaskList,
-      TaskItem.configure({ nested: true }),
-      TableKit,
-      Image,
-    ],
+    extensions: [...noteExtensions, Markdown],
     content: initial ?? {
       type: "doc",
       content: [
@@ -291,6 +248,14 @@ function NoteEditor({
         chain.setImage({ src: valueUrl, alt: "Note image" }).run();
     }
   };
+  function makeTaskFromSelection() {
+    if (!editor) return;
+    const { from, to, $from } = editor.state.selection;
+    const selectedText = editor.state.doc.textBetween(from, to, "\n").trim();
+    const text = selectedText || $from.parent.textContent.trim();
+    if (text) taskFromNote(text);
+  }
+
   const formatting = (
     <>
       <IconButton
@@ -431,12 +396,15 @@ function NoteEditor({
           onClick={() =>
             download(
               title + ".md",
-              "# " + title + "\n\n" + noteMarkdown(editor?.getJSON()),
+              "# " + title + "\n\n" + (editor?.getMarkdown() ?? (initial ? noteMarkdown(initial) : note.description)),
               "text/markdown",
             )
           }
         >
           Export
+        </button>
+        <button className="button small" onMouseDown={(event) => event.preventDefault()} onClick={makeTaskFromSelection} disabled={!editor}>
+          <Plus size={16} /> Create task from text
         </button>
         {state.includes("earlier revision") && (
           <button
@@ -452,7 +420,12 @@ function NoteEditor({
       </div>
       {editor && (
         <BubbleMenu editor={editor}>
-          <div className="floating-format">{formatting}</div>
+          <div className="floating-format">
+            {formatting}
+            <button type="button" className="button small" onMouseDown={(event) => event.preventDefault()} onClick={makeTaskFromSelection}>
+              <Plus size={16} /> Create task
+            </button>
+          </div>
         </BubbleMenu>
       )}
       <EditorContent editor={editor} />
@@ -526,7 +499,9 @@ export default function Notes({
   create,
   demo,
   recoveryScope,
+  today,
 }: {
+  today: string;
   entries: Entry[];
   selected?: string;
   select: (id: string) => void;
@@ -540,13 +515,51 @@ export default function Notes({
     [folder, setFolder] = useState(""),
     [query, setQuery] = useState(""),
     [focused, setFocused] = useState(false);
+  const importInput = useRef<HTMLInputElement>(null);
+  const importLock = useRef(false);
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState("");
+  async function importMarkdown(file: File) {
+    if (importLock.current) return;
+    setImportError("");
+    if (file.size > 240_000) {
+      setImportError("Choose a Markdown file smaller than 240 KB.");
+      return;
+    }
+    importLock.current = true;
+    setImporting(true);
+    try {
+      const source = (await file.text()).replace(/^\uFEFF/, "");
+      if (!source.trim()) throw new Error("The Markdown file is empty.");
+      const heading = source.match(/^#\s+([^\r\n]+)\r?\n(?:\r?\n)?/);
+      const document = markdown.parse(heading ? source.slice(heading[0].length) : source);
+      const entry = makeEntry("note", (heading?.[1] ?? file.name.replace(/\.(md|markdown)$/i, "")).trim().slice(0, 200) || "Imported note", {
+        folderId: folder || null,
+        description: noteText(document).slice(0, 24_000),
+        data: { document },
+      });
+      if (await save(entry)) {
+        setFilter("All notes");
+        setQuery("");
+        select(entry.id);
+      } else {
+        setImportError("Could not save the imported note.");
+      }
+    } catch (error) {
+      setImportError(error instanceof Error ? error.message : "Could not import this file.");
+    } finally {
+      importLock.current = false;
+      setImporting(false);
+    }
+  }
+
   const folders = entries.filter(
     (e) => e.kind === "folder" && e.status === "active",
   );
   const notes = entries
     .filter(
       (e) =>
-        e.kind === "note" &&
+        e.kind === "note" && !e.data.whiteboard &&
         (filter === "Trash"
           ? e.status === "trash"
           : filter === "Archived"
@@ -573,7 +586,15 @@ export default function Notes({
           <h1>Notes</h1>
           <p>A quiet place for ideas, knowledge, and everything in between.</p>
         </div>
-        <div className="inline">
+        <div className="inline wrap">
+          <input ref={importInput} type="file" accept=".md,.markdown,text/markdown" hidden onChange={(event) => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = "";
+            if (file) void importMarkdown(file);
+          }} />
+          <button className="button" disabled={importing} onClick={() => importInput.current?.click()}>
+            {importing ? "Importing..." : "Import Markdown"}
+          </button>
           <button
             className="button"
             onClick={() => create({ kind: "folder", folderId: folder || null })}
@@ -588,6 +609,7 @@ export default function Notes({
           </button>
         </div>
       </div>
+      {importError && <p role="alert">{importError}</p>}
       <div className="split">
         <section className="panel item-nav">
           <input
@@ -650,6 +672,13 @@ export default function Notes({
             note={note}
             save={save}
             edit={() => edit(note)}
+            taskFromNote={(text) => create({
+              kind: "task",
+              date: today,
+              title: text.replace(/\s+/g, " ").slice(0, 200),
+              description: text.slice(0, 24_000),
+              sourceId: note.id,
+            })}
             demo={demo}
             focused={focused}
             setFocused={setFocused}

@@ -14,6 +14,9 @@ import {
 } from "lucide-react";
 import {
   active,
+  aiRoadmap,
+  aiStudyPlan,
+  roadmapFromAI,
   atDay,
   categories,
   displayDay,
@@ -818,9 +821,8 @@ export function Assistant({
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [mode, setMode] = useState("chat");
-  const [proposal, setProposal] = useState<
-    { title: string; minutes: number }[]
-  >([]);
+  const [pending, setPending] = useState<Entry[]>([]);
+  const [receipt, setReceipt] = useState<{ title: string; href: string }[]>([]);
   const abort = useRef<AbortController | null>(null);
   useEffect(() => () => abort.current?.abort(), []);
   const conversations = forKind(entries, "chat").sort((a, b) =>
@@ -829,9 +831,26 @@ export function Assistant({
   const conversation = conversations.find((e) => e.id === selected);
   const history = conversation?.data.messages ?? [];
   const text = prompt || seed?.prompt || "";
+  async function persist(records: Entry[]) {
+    const remaining: Entry[] = [];
+    const stored: { title: string; href: string }[] = [];
+    for (const record of records) {
+      if (await save(record, true)) {
+        stored.push({
+          title: record.title,
+          href: record.kind === "roadmap" ? "#roadmaps/" + record.id : "#calendar/" + (record.date ?? today),
+        });
+      } else remaining.push(record);
+    }
+    setPending(remaining);
+    setReceipt((previous) => [...previous, ...stored]);
+    if (remaining.length) setError("Some items could not be saved. Retry without regenerating them.");
+    return remaining.length === 0;
+  }
+
   async function send(event: FormEvent) {
     event.preventDefault();
-    if (!text.trim() || busy) return;
+    if (!text.trim() || busy || pending.length) return;
     if (demo) {
       setError(
         "Sign in to a workspace with a configured AI provider to use MetaNotes AI.",
@@ -843,30 +862,31 @@ export function Assistant({
     setBusy(true);
     setError("");
     setStream("");
+    setReceipt([]);
     try {
       const context =
-        seed?.context ||
+        (autoContext ? seed?.context : undefined) ||
         (autoContext
           ? JSON.stringify(
               entries
                 .filter(
                   (e) =>
-                    e.date === today &&
-                    active(e) &&
-                    ["task", "activity"].includes(e.kind),
+                    active(e) && ["roadmap", "goal"].includes(e.kind),
                 )
                 .map((e) => ({
                   title: e.title,
                   kind: e.kind,
-                  minutes: e.minutes,
                   status: e.status,
+                  milestones: e.data.milestones?.map(({ title, completedAt }) => ({ title, done: Boolean(completedAt) })),
                 })),
             ).slice(0, 16000)
           : undefined);
       const response = await fetch("/api/ai", {
         ...post({
           mode,
-          prompt: mode === "plan" ? text + " Planned date: " + today : text,
+          prompt: text,
+          today,
+          allowCreate: true,
           context,
           history: history
             .slice(-12)
@@ -875,9 +895,26 @@ export function Assistant({
         signal: controller.signal,
       });
       if (!response.ok) throw new Error((await response.json()).error);
-      if (mode === "plan") {
+      if (response.headers.get("content-type")?.includes("application/json")) {
         const data = await response.json();
-        setProposal(data.tasks);
+        const requestedLinks = (text.match(/https?:\/\/[^\s<>"']+/gi) ?? []).flatMap((url) => {
+          try {
+            const normalized = new URL(url.replace(/[.,;!?]+$/, ""));
+            return !normalized.username && !normalized.password && normalized.href.length <= 2048 ? [normalized.href] : [];
+          } catch {
+            return [];
+          }
+        });
+        const records = mode === "roadmap" || data.kind === "roadmap"
+          ? [roadmapFromAI(aiRoadmap.parse(data.plan ?? data))]
+          : aiStudyPlan.parse(data).tasks.map((task, index) => makeEntry("task", task.title, {
+            date: task.date ?? today,
+            description: task.description,
+            minutes: task.minutes,
+            data: { resourceUrl: requestedLinks.find((url) => task.description.includes(url)) ?? (index === 0 ? requestedLinks[0] : undefined) },
+          }));
+        await persist(records);
+        setPrompt("");
         onSeedUsed();
         return;
       }
@@ -939,7 +976,7 @@ export function Assistant({
       <div className="page-heading">
         <div>
           <h1>MetaNotes AI</h1>
-          <p>Turn thoughts into drafts, decisions, and plans.</p>
+          <p>Build a learning roadmap, understand a topic, or practice your next skill.</p>
         </div>
         <button
           className="button primary"
@@ -1036,11 +1073,11 @@ export function Assistant({
                 <button
                   className="button small"
                   onClick={() => {
-                    setPrompt("Help me make a realistic plan for today.");
+                    setPrompt("Add a short study plan to my calendar for today.");
                     setMode("plan");
                   }}
                 >
-                  Draft a daily plan
+                  Plan study time
                 </button>
               </div>
             )}
@@ -1064,7 +1101,8 @@ export function Assistant({
                 onChange={(e) => setMode(e.target.value)}
               >
                 <option value="chat">Ask a question</option>
-                <option value="plan">Propose daily tasks</option>
+                <option value="roadmap">Create and save a roadmap</option>
+                <option value="plan">Add study tasks to calendar</option>
               </select>
               {busy ? (
                 <button
@@ -1075,11 +1113,27 @@ export function Assistant({
                   Stop generating
                 </button>
               ) : (
-                <button className="button primary" disabled={!text.trim()}>
+                <button className="button primary" disabled={!text.trim() || pending.length > 0}>
                   Send
                 </button>
               )}
             </div>
+            {receipt.length > 0 && (
+              <div className="ai-saved-items" role="status">
+                <strong>Saved to your workspace</strong>
+                {receipt.map((item, index) => <a key={index} href={item.href}>{item.title}</a>)}
+              </div>
+            )}
+            {pending.length > 0 && (
+              <div className="inline wrap">
+                <button type="button" className="button" disabled={busy} onClick={async () => {
+                  setBusy(true);
+                  setError("");
+                  try { await persist(pending); } finally { setBusy(false); }
+                }}>Retry saving {pending.length === 1 ? "item" : "items"}</button>
+                <button type="button" className="button" disabled={busy} onClick={() => { setPending([]); setError(""); }}>Dismiss unsaved items</button>
+              </div>
+            )}
             {error && (
               <p className="form-error" role="alert">
                 {error}
@@ -1088,56 +1142,7 @@ export function Assistant({
           </form>
         </section>
       </div>
-      {proposal.length > 0 && (
-        <Modal title="Review proposed tasks" close={() => setProposal([])}>
-          <div className="form-stack">
-            {proposal.map((task, index) => (
-              <label key={index}>
-                {duration(task.minutes)}
-                <input
-                  value={task.title}
-                  onChange={(e) =>
-                    setProposal((list) =>
-                      list.map((t, i) =>
-                        i === index ? { ...t, title: e.target.value } : t,
-                      ),
-                    )
-                  }
-                />
-              </label>
-            ))}
-            <div className="modal-actions">
-              <button className="button" onClick={() => setProposal([])}>
-                Reject
-              </button>
-              <button
-                className="button primary"
-                disabled={busy || proposal.some((t) => !t.title.trim())}
-                onClick={async () => {
-                  setBusy(true);
-                  const remaining = [];
-                  for (const task of proposal) {
-                    if (
-                      !(await save(
-                        makeEntry("task", task.title, {
-                          date: today,
-                          minutes: task.minutes,
-                        }),
-                        true,
-                      ))
-                    )
-                      remaining.push(task);
-                  }
-                  setProposal(remaining);
-                  setBusy(false);
-                }}
-              >
-                Approve tasks
-              </button>
-            </div>
-          </div>
-        </Modal>
-      )}
+
     </>
   );
 }

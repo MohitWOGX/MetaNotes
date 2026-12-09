@@ -15,7 +15,8 @@ import {
   Clock3,
   Flag,
   House,
-  Layers3,
+  LogOut,
+  Presentation,
   Menu,
   Moon,
   NotebookPen,
@@ -38,8 +39,11 @@ import {
   type Entry,
 } from "@/lib/model";
 import { useWorkspace } from "./use-workspace";
-import { IconButton, Empty, Modal, jsonRequest } from "./ui";
+import { IconButton, Empty, Modal, jsonRequest, post } from "./ui";
 import Today from "./today";
+import Whiteboard from "./whiteboard";
+import { MetaMark } from "./meta-mark";
+import QuickCapture from "./quick-capture";
 import RecordForm from "./record-form";
 import { Activities, Assistant, Focus, Goals, Insights } from "./productivity";
 import WorkspaceLoader from "./workspace-loader";
@@ -64,6 +68,7 @@ const nav = [
   { label: "Calendar", icon: CalendarDays },
   { label: "Activity", icon: Activity },
   { label: "Notes", icon: NotebookPen },
+  { label: "Whiteboard", icon: Presentation },
   { label: "Roadmaps", icon: Route },
   { label: "Goals", icon: Flag },
   { label: "Insights", icon: ChartNoAxesColumnIncreasing },
@@ -127,7 +132,9 @@ function Palette({
       (e) =>
         active(e) &&
         pageByKind[e.kind] &&
-        [e.title, e.description, ...e.tags].join(" ").toLowerCase().includes(q),
+        q.split(/\s+/).every((word) =>
+          [e.title, e.description, ...e.tags].join(" ").toLowerCase().includes(word),
+        ),
     )
     .slice(0, 12);
   const matched =
@@ -176,8 +183,10 @@ function Palette({
           }
           if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
             e.preventDefault();
-            matches[index]?.run();
-            close();
+            if (matches[index]) {
+              close();
+              matches[index].run();
+            }
           }
         }}
       >
@@ -198,8 +207,8 @@ function Palette({
               className={"item-button " + (i === index ? "selected" : "")}
               key={i}
               onClick={() => {
-                action.run();
                 close();
+                action.run();
               }}
             >
               <Search size={15} />
@@ -250,6 +259,21 @@ export default function Workspace({
         : (email?.split("@")[0] ?? "");
   const appliedTheme = theme ?? settings?.data.theme ?? "dark";
   const recoveryScope = demo ? "demo" : encodeURIComponent(email ?? "account");
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
+
+  async function logout() {
+    setLoggingOut(true);
+    setLogoutError("");
+    try {
+      await jsonRequest("/api/auth", post({ action: "signout" }));
+      window.location.replace("/auth");
+    } catch (error) {
+      setLogoutError(error instanceof Error ? error.message : "Could not log out.");
+      setLoggingOut(false);
+    }
+  }
+
   function navigate(next: string, id?: string) {
     setPage(next);
     setSelected(id);
@@ -266,7 +290,10 @@ export default function Workspace({
       const match = nav.find((n) => slug(n.label) === section);
       if (match) {
         setPage(match.label);
-        setSelected(id || undefined);
+        if (match.label === "Calendar" && id && /^\d{4}-\d{2}-\d{2}$/.test(id) && Number.isFinite(Date.parse(id))) {
+          setPicked(id);
+          setSelected(undefined);
+        } else setSelected(id || undefined);
       }
     }
     readHash();
@@ -303,7 +330,7 @@ export default function Workspace({
       }
       if (e.altKey && e.key.toLowerCase() === "n") {
         e.preventDefault();
-        setDraft({ kind: "note" });
+        setOverlay("capture");
       }
     };
     window.addEventListener("keydown", listener);
@@ -351,7 +378,8 @@ export default function Workspace({
   }
   function openResult(entry: Entry) {
     const next = pageByKind[entry.kind];
-    if (next) navigate(next, entry.id);
+    if (entry.data.whiteboard) navigate("Whiteboard");
+    else if (next) navigate(next, entry.id);
     if (entry.date) setPicked(entry.date);
     if (!["note", "roadmap", "chat"].includes(entry.kind)) edit(entry);
   }
@@ -390,6 +418,7 @@ export default function Workspace({
     );
   };
   const quick = [
+    { label: "Quick capture", icon: NotebookPen, run: () => setOverlay("capture") },
     {
       label: "Log activity",
       icon: Activity,
@@ -441,7 +470,6 @@ export default function Workspace({
         reorder={(id, e) => void reorder(id, e)}
         open={navigate}
         focus={() => setOverlay("focus")}
-        timezone={timezone}
         context={context}
       />
     ),
@@ -466,8 +494,10 @@ export default function Workspace({
         save={save}
         demo={demo}
         recoveryScope={recoveryScope}
+        today={today}
       />
     ),
+    Whiteboard: <Whiteboard entries={entries} save={save} scope={recoveryScope} />,
     Roadmaps: (
       <Roadmaps
         {...props}
@@ -533,9 +563,9 @@ export default function Workspace({
       </a>
       <aside className="sidebar">
         <div className="sidebar-top">
-          <button className="brand" onClick={() => navigate("Today")}>
+          <button className="brand" aria-label="MetaNotes home" onClick={() => navigate("Today")}>
             <span className="brand-mark">
-              <Layers3 size={22} strokeWidth={2.2} />
+              <MetaMark size={22} />
             </span>
             <span>MetaNotes</span>
           </button>
@@ -546,19 +576,19 @@ export default function Workspace({
             <PanelLeftClose size={17} />
           </IconButton>
         </div>
-        <button className="quick-create" onClick={() => setOverlay("create")}>
+        <button className="quick-create" aria-label="Quick create" onClick={() => setOverlay("create")}>
           <Plus size={19} />
           <span>Quick create</span>
           <kbd>+</kbd>
         </button>
-        <button className="side-search" onClick={() => setOverlay("search")}>
+        <button className="side-search" aria-label="Search anything" onClick={() => setOverlay("search")}>
           <Search size={17} />
           <span>Search anything</span>
           <kbd>Ctrl K</kbd>
         </button>
         <div className="nav-section">
           <span className="nav-label">WORKSPACE</span>
-          {nav.slice(0, 7).map(({ label, icon: Icon }) => (
+          {nav.slice(0, 8).map(({ label, icon: Icon }) => (
             <button
               key={label}
               className={"nav-link " + (page === label ? "active" : "")}
@@ -573,7 +603,7 @@ export default function Workspace({
         </div>
         <div className="nav-section tools-nav">
           <span className="nav-label">PREFERENCES</span>
-          {nav.slice(7).map(({ label, icon: Icon }) => (
+          {nav.slice(8).map(({ label, icon: Icon }) => (
             <button
               key={label}
               className={"nav-link " + (page === label ? "active" : "")}
@@ -587,10 +617,10 @@ export default function Workspace({
           ))}
         </div>
         <div className="sidebar-bottom">
-          <Link className="nav-link help-link" href="/welcome">
+          <button type="button" className="nav-link help-link" onClick={() => setOverlay("about")}>
             <CircleHelp size={18} />
             <span>About MetaNotes</span>
-          </Link>
+          </button>
           <button className="profile" onClick={() => setOverlay("profile")}>
             <span className="avatar">
               {(displayName || "M").slice(0, 2).toUpperCase()}
@@ -727,6 +757,13 @@ export default function Workspace({
           </div>
         </Modal>
       )}
+      {overlay === "capture" && (
+        <QuickCapture
+          save={save}
+          close={() => setOverlay("")}
+          open={(id) => navigate("Notes", id)}
+        />
+      )}
       {overlay === "search" && (
         <Palette
           demo={demo}
@@ -780,6 +817,9 @@ export default function Workspace({
             >
               <Search size={18} /> Search workspace
             </button>
+            <button type="button" className="item-button" onClick={() => setOverlay("profile")}>
+              <ChevronsUpDown size={18} /> Workspace account
+            </button>
           </div>
         </Modal>
       )}
@@ -799,9 +839,28 @@ export default function Workspace({
             <button className="button" onClick={() => navigate("Settings")}>
               Open settings
             </button>
-            <Link href="/welcome" className="button">
+            <button type="button" className="button" onClick={() => setOverlay("about")}>
               About MetaNotes
-            </Link>
+            </button>
+            {!demo && (
+              <>
+                <button type="button" className="button" disabled={loggingOut} onClick={() => void logout()}>
+                  <LogOut size={16} /> {loggingOut ? "Logging out…" : "Log out"}
+                </button>
+                {logoutError && <p role="alert">{logoutError}</p>}
+              </>
+            )}
+          </div>
+        </Modal>
+      )}
+      {overlay === "about" && (
+        <Modal title="About MetaNotes" close={() => setOverlay("")}>
+          <div className="form-stack">
+            <p>MetaNotes is a personal workspace for writing notes, planning your day, and tracking what you finish.</p>
+            <p className="muted">Use roadmaps to break a learning goal into milestones, or a whiteboard to sketch ideas before turning them into tasks.</p>
+            <button type="button" className="button" onClick={() => setOverlay("")}>
+              Back to workspace
+            </button>
           </div>
         </Modal>
       )}

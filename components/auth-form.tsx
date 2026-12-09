@@ -5,7 +5,7 @@ import { LoginBuddy } from "./login-buddy";
 import { resolveMascotMode, type FocusTarget, type AuthStatus } from "@/lib/login-buddy";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Layers3 } from "lucide-react";
+import { MetaMark } from "./meta-mark";
 export default function AuthForm({
   initial,
   available,
@@ -24,6 +24,7 @@ export default function AuthForm({
   const [message, setMessage] = useState(
     expired ? "This link expired. Request a fresh link and try again." : "",
   );
+  const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [focus, setFocus] = useState<FocusTarget>(null);
   const [visible, setVisible] = useState(false);
@@ -38,7 +39,7 @@ export default function AuthForm({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action,
-          email: form?.get("email") || undefined,
+          email: form?.get("email") || (action === "resend" ? email.trim() : undefined),
           password: form?.get("password") || undefined,
         }),
       });
@@ -56,7 +57,7 @@ export default function AuthForm({
       setMessage(
         action === "reset"
           ? "If the address is registered, check your email for the reset link."
-          : "Check your inbox to verify your email address.",
+          : "If verification is pending, check your inbox and spam folder for the MetaNotes email.",
       );
     } catch (error) {
       setStatus("error");
@@ -71,10 +72,64 @@ export default function AuthForm({
   }
   const title = {
     signup: "Create your account",
-    signin: "Welcome back",
+    signin: "Sign in to MetaNotes",
     reset: "Reset your password",
     password: "Choose a new password",
   }[mode];
+  const fields = (
+    <>
+      {!available && (
+        <p className="muted">
+          Account setup requires a configured Supabase project. You can
+          explore the interactive demo now.
+        </p>
+      )}
+      <form onInput={() => setStatus("idle")} onInvalid={() => setStatus("error")} onSubmit={submit} className="form-stack">
+        {mode !== "password" && (
+          <label>
+            Email address
+            <input
+              name="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              type="email" onFocus={() => setFocus("email")} onBlur={() => setFocus(null)}
+              autoComplete="email"
+              required
+              placeholder="you@example.com"
+            />
+          </label>
+        )}
+        {mode !== "reset" && (
+          <label>
+            Password
+            <input
+              name="password"
+              type={visible ? "text" : "password"} onFocus={() => setFocus("password")} onBlur={() => setFocus(null)}
+              autoComplete={
+                mode === "signin" ? "current-password" : "new-password"
+              }
+              minLength={8}
+              required
+            />
+          </label>
+        )}
+        {mode !== "reset" && <button className="auth-reveal" type="button" aria-pressed={visible} onClick={() => setVisible(!visible)}>{visible ? "Hide password" : "Show password"}</button>}
+        <button className="button primary" disabled={!available || busy}>
+          {busy
+            ? "Working…"
+            : mode === "signin"
+              ? "Sign in"
+              : mode === "signup"
+                ? "Create account"
+                : mode === "reset"
+                  ? "Send reset link"
+                  : "Save password"}
+        </button>
+      </form>
+      {message && <p role="status">{message}</p>}
+    </>
+  );
+
   return (
     <div className="auth-page">
       <div className="auth-spread" data-form={mode}>
@@ -86,59 +141,13 @@ export default function AuthForm({
         <SiteThemeButton />
         <Link className="brand" href="/welcome">
           <span className="brand-mark">
-            <Layers3 size={20} />
+            <MetaMark size={20} />
           </span>
           MetaNotes
         </Link>
-        <LoginBuddy mode={visible ? "passwordVisible" : resolveMascotMode(busy ? "submitting" : status, focus, false)} />
+        <div className="auth-buddy"><LoginBuddy mode={visible ? "passwordVisible" : resolveMascotMode(busy ? "submitting" : status, focus, false)} /></div>
         <h1>{title}</h1>
-        {!available && (
-          <p className="muted">
-            Account setup requires a configured Supabase project. You can
-            explore the interactive demo now.
-          </p>
-        )}
-        <form onInput={() => setStatus("idle")} onInvalid={() => setStatus("error")} onSubmit={submit} className="form-stack">
-          {mode !== "password" && (
-            <label>
-              Email address
-              <input
-                name="email"
-                type="email" onFocus={() => setFocus("email")} onBlur={() => setFocus(null)}
-                autoComplete="email"
-                required
-                placeholder="you@example.com"
-              />
-            </label>
-          )}
-          {mode !== "reset" && (
-            <label>
-              Password
-              <input
-                name="password"
-                type={visible ? "text" : "password"} onFocus={() => setFocus("password")} onBlur={() => setFocus(null)}
-                autoComplete={
-                  mode === "signin" ? "current-password" : "new-password"
-                }
-                minLength={8}
-                required
-              />
-            </label>
-          )}
-          {mode !== "reset" && <button className="auth-reveal" type="button" aria-pressed={visible} onClick={() => setVisible(!visible)}>{visible ? "Hide password" : "Show password"}</button>}
-          <button className="button primary" disabled={!available || busy}>
-            {busy
-              ? "Working…"
-              : mode === "signin"
-                ? "Sign in"
-                : mode === "signup"
-                  ? "Create account"
-                  : mode === "reset"
-                    ? "Send reset link"
-                    : "Save password"}
-          </button>
-        </form>
-        {message && <p role="status">{message}</p>}
+        {fields}
         {available && google && mode === "signin" && (
           <button
             className="button"
@@ -149,6 +158,11 @@ export default function AuthForm({
           </button>
         )}
         <div className="auth-links">
+          {(mode === "signup" || mode === "signin") && (
+            <button type="button" disabled={busy || !email.trim()} onClick={() => void send("resend")}>
+              Resend verification email
+            </button>
+          )}
           <button
             onClick={() => {
               resetBuddy();

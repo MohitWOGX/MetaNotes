@@ -1,4 +1,4 @@
-import { failure, sameOrigin, session } from "@/lib/server";
+import { boundedBody, failure, sameOrigin, session } from "@/lib/server";
 const allowed = [
   "image/png",
   "image/jpeg",
@@ -10,10 +10,12 @@ export async function POST(request: Request) {
   if (!sameOrigin(request)) return failure("Invalid request origin.", 403);
   const auth = await session();
   if (!auth) return failure("Sign in to upload attachments.", 401);
-  const length = Number(request.headers.get("content-length"));
-  if (length > 10_600_000)
-    return failure("Attachment exceeds the upload limit.", 413);
-  const form = await request.formData().catch(() => null);
+  const contentType = request.headers.get("content-type") ?? "";
+  if (!contentType.toLowerCase().startsWith("multipart/form-data;"))
+    return failure("Send an attachment as multipart form data.", 415);
+  const body = await boundedBody(request, 10_600_000).catch(() => null);
+  if (!body) return failure("Attachment exceeds the upload limit or could not be read.", 413);
+  const form = await new Response(body, { headers: { "content-type": contentType } }).formData().catch(() => null);
   const file = form?.get("file");
   if (
     !(file instanceof File) ||

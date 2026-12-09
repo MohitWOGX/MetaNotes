@@ -217,6 +217,9 @@ export default function RecordForm({
               />
             </label>
           )}
+        {draft.data?.resourceUrl && (
+          <a href={draft.data.resourceUrl} target="_blank" rel="noreferrer">Open saved study resource</a>
+        )}
         {kind === "reflection" && (
           <>
             <label>

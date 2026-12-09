@@ -3,7 +3,7 @@ import { configured, serverClient } from "@/lib/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const origin = new URL(process.env.APP_URL || request.url).origin;
+  const origin = url.origin;
   const code = url.searchParams.get("code");
   const token = url.searchParams.get("token_hash");
   const type = url.searchParams.get("type");

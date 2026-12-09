@@ -4,7 +4,10 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 
 export function aiModel() {
-  const { AI_PROVIDER, AI_MODEL, AI_API_KEY, AI_BASE_URL } = process.env;
+  const { AI_PROVIDER, AI_MODEL, AI_API_KEY, AI_BASE_URL, GEMINI_API_KEY } = process.env;
+  if ((AI_PROVIDER === "gemini" || !AI_PROVIDER) && GEMINI_API_KEY) {
+    return createGoogleGenerativeAI({ apiKey: GEMINI_API_KEY.trim() })(AI_MODEL || "gemini-3.1-flash-lite");
+  }
   if (!AI_MODEL || !AI_API_KEY) return null;
   switch (AI_PROVIDER ?? "openai") {
     case "openai":

@@ -34,6 +34,22 @@ export const milestoneSchema = z.object({
     .max(50)
     .default([]),
 });
+export const whiteboardSchema = z.object({
+  notes: z.array(z.object({
+    id,
+    color: z.string().regex(/^#[0-9a-f]{6}$/i),
+    text: z.string().max(1000),
+    x: z.number().int().min(0).max(2600).optional(),
+    y: z.number().int().min(0).max(1640).optional(),
+    kind: z.enum(["text", "rectangle", "ellipse"]).optional(),
+  })).max(120),
+  strokes: z.array(z.object({
+    color: z.string().regex(/^#[0-9a-f]{6}$/i),
+    points: z.array(z.tuple([z.number().int().min(0).max(2800), z.number().int().min(0).max(1800)])).min(1).max(280),
+    width: z.number().min(1).max(20).optional(),
+    arrow: z.boolean().optional(),
+  })).max(160),
+});
 export const recordSchema = z
   .object({
     id,
@@ -65,6 +81,8 @@ export const recordSchema = z
     data: z
       .object({
         document: z.unknown().optional(),
+        resourceUrl: z.url({ protocol: /^https?$/ }).max(2048).optional(),
+        whiteboard: whiteboardSchema.optional(),
         pinned: z.boolean().optional(),
         favorite: z.boolean().optional(),
         mood: z.string().max(30).optional(),
@@ -282,3 +300,26 @@ export const aiRoadmap = z.object({
     .min(1)
     .max(24),
 });
+
+export const aiStudyPlan = z.object({
+  tasks: z.array(z.object({
+    title: z.string().trim().min(1).max(200),
+    minutes: z.number().int().min(0).max(1440),
+    date: day.nullable(),
+    description: z.string().max(1000),
+  })).min(1).max(8),
+});
+
+export function roadmapFromAI(plan: z.infer<typeof aiRoadmap>): Entry {
+  return makeEntry("roadmap", plan.title, {
+    description: plan.description,
+    data: {
+      milestones: plan.milestones.map(({ tasks, ...step }) => ({
+        ...step,
+        id: crypto.randomUUID(),
+        completedAt: null,
+        checklist: tasks.map((title) => ({ id: crypto.randomUUID(), title, done: false })),
+      })),
+    },
+  });
+}

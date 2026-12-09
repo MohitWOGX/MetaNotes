@@ -1,7 +1,9 @@
 "use client";
 import { useState, type FormEvent } from "react";
+import { roadmapResources } from "@/lib/roadmap-resources";
 import {
   ArrowDown,
+  ArrowUpRight,
   ArrowUp,
   Check,
   ChevronDown,
@@ -18,6 +20,7 @@ import {
   duration,
   makeEntry,
   roadmapProgress,
+  roadmapFromAI,
   type Draft,
   type Entry,
   type Milestone,
@@ -95,6 +98,7 @@ export default function Roadmaps({
   const [ai, setAi] = useState<ReturnType<typeof aiRoadmap.parse> | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [celebrated, setCelebrated] = useState<string | null>(null);
   const [step, setStep] = useState<Milestone | null>(null);
   const roadmaps = entries.filter(
     (e) =>
@@ -123,10 +127,11 @@ export default function Roadmaps({
               }
             : e,
         ),
-      )) &&
-      !m.completedAt
-    )
-      notify("Milestone completed");
+      ))
+    ) {
+      setCelebrated(m.completedAt ? null : m.id);
+      if (!m.completedAt) notify("Milestone completed");
+    }
   }
   async function generate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -158,7 +163,20 @@ export default function Roadmaps({
             : undefined,
         }),
       );
-      setAi(aiRoadmap.parse(result));
+      const plan = aiRoadmap.parse(result);
+      if (adaptive) {
+        setAi(plan);
+        return;
+      }
+      const item = roadmapFromAI(plan);
+      if (await save(item, true)) {
+        select(item.id);
+        setWizard(false);
+        notify("Roadmap saved");
+      } else {
+        setAi(plan);
+        setError("Automatic save failed. Your roadmap is ready to review and retry.");
+      }
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Could not generate a roadmap.",
@@ -364,7 +382,7 @@ export default function Roadmaps({
                         open={current === m.id || undefined}
                       >
                         <summary>
-                          <span className="milestone-node">
+                          <span className={"milestone-node" + (celebrated === m.id ? " milestone-celebrate" : "")}>
                             {m.completedAt ? (
                               <Check size={15} />
                             ) : (
@@ -390,6 +408,18 @@ export default function Roadmaps({
                             {m.description ||
                               "Add an objective and completion criteria for this milestone."}
                           </p>
+                          <div className="milestone-resources" aria-label="Free learning resources" role="group">
+                            <strong>Free learning resources</strong>
+                            <ul>
+                              {roadmapResources(roadmap.title, m.title).map(({ label, href }) => (
+                                <li key={href}>
+                                  <a href={href} target="_blank" rel="noreferrer">
+                                    {label} <ArrowUpRight size={13} aria-hidden="true" />
+                                  </a>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
                           {m.checklist.map((task) => (
                             <label className="check-label" key={task.id}>
                               <input

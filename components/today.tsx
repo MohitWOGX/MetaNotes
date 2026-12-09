@@ -37,7 +37,6 @@ export default function Today({
   reorder,
   open,
   focus,
-  timezone,
   context,
 }: {
   entries: Entry[];
@@ -51,7 +50,6 @@ export default function Today({
   reorder: (source: string, target: Entry) => void;
   open: (page: string, id?: string) => void;
   focus: () => void;
-  timezone?: string;
   context: boolean;
 }) {
   const day = onDay(entries, date);
@@ -61,6 +59,10 @@ export default function Today({
       (a, b) =>
         a.position - b.position || a.createdAt.localeCompare(b.createdAt),
     );
+  const notes = forKind(entries, "note").filter((entry) => entry.status === "active" && !entry.data.whiteboard);
+  const sources = new Map(notes.map((note) => [note.id, note]));
+  const recent = notes.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 3);
+  const nextTask = tasks.find((task) => task.status === "active");
   const logged = day
     .filter((e) => e.kind === "activity")
     .sort((a, b) => (a.time ?? "").localeCompare(b.time ?? ""));
@@ -74,15 +76,6 @@ export default function Today({
       .flatMap((e) => (e.date ? [e.date] : [])),
     today,
   );
-  const hour = Number(
-    new Intl.DateTimeFormat("en-GB", {
-      hour: "numeric",
-      hourCycle: "h23",
-      timeZone: timezone,
-    }).format(new Date()),
-  );
-  const greeting =
-    hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
   const stats = [
     {
       title: "Tasks completed",
@@ -132,13 +125,7 @@ export default function Today({
             })}
           </span>
           <h1>
-            {date === today
-              ? greeting + (name ? ", " + name : "") + "."
-              : displayDay(date, {
-                  weekday: "long",
-                  month: "long",
-                  day: "numeric",
-                })}
+            {date === today ? (name ? `${name}’s planner` : "Today’s planner") : "Daily planner"}
           </h1>
           <p>{tasks.length ? `${tasks.length - count} of ${tasks.length} tasks left on your list.` : "Your task list is clear."}</p>
           <div className="inline">
@@ -155,6 +142,23 @@ export default function Today({
         </div>
         <div className="desk-print" aria-hidden="true" />
       </section>
+      {date === today && (nextTask || recent.length > 0) && (
+        <section className="panel resume-panel">
+          <PanelHead icon={<NotebookPen size={18} />} title="Resume work" />
+          <div className="resume-items">
+            {nextTask && (
+              <button type="button" className="item-button" onClick={() => edit(nextTask)}>
+                <ListChecks size={16} /> <span>Next task: {nextTask.title}</span>
+              </button>
+            )}
+            {recent.map((note) => (
+              <button type="button" className="item-button" key={note.id} onClick={() => open("Notes", note.id)}>
+                <NotebookPen size={16} /> <span>{note.title}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
       <div className={"today-columns " + (!context ? "single" : "")}>
         <div className="stack">
           <section className="panel plan-panel">
@@ -173,16 +177,20 @@ export default function Today({
             </div>}
             <div className="task-list">
               {tasks.length ? (
-                tasks.map((entry) => (
-                  <TaskRow
-                    key={entry.id}
-                    entry={entry}
-                    toggle={() => toggle(entry)}
-                    open={() => edit(entry)}
-                    draggable
-                    drop={(id) => reorder(id, entry)}
-                  />
-                ))
+                tasks.map((entry) => {
+                  const note = sources.get(entry.sourceId ?? "");
+                  return (
+                    <TaskRow
+                      key={entry.id}
+                      entry={entry}
+                      toggle={() => toggle(entry)}
+                      open={() => edit(entry)}
+                      source={note ? { title: note.title, open: () => open("Notes", note.id) } : undefined}
+                      draggable
+                      drop={(id) => reorder(id, entry)}
+                    />
+                  );
+                })
               ) : (
                 <p className="plan-prompt">What is first on your list?</p>
               )}
