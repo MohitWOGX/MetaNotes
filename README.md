@@ -37,6 +37,14 @@ For a signed-in workspace, follow the [setup and deployment guide](docs/setup.md
 
 ## How it’s built
 
+![Next.js](https://img.shields.io/badge/Next.js-000000?style=flat-square&logo=nextdotjs&logoColor=white)
+![React](https://img.shields.io/badge/React-20232A?style=flat-square&logo=react&logoColor=61DAFB)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)
+![Supabase](https://img.shields.io/badge/Supabase-17382F?style=flat-square&logo=supabase&logoColor=3FCF8E)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-336791?style=flat-square&logo=postgresql&logoColor=white)
+![Google Gemini](https://img.shields.io/badge/Gemini-314EB0?style=flat-square&logo=googlegemini&logoColor=white)
+![Tiptap](https://img.shields.io/badge/Tiptap-231F20?style=flat-square&logo=tiptap&logoColor=white)
+
 | Layer | Tools |
 | --- | --- |
 | Application | Next.js App Router, React, TypeScript |
