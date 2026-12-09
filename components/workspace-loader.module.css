@@ -1,0 +1,129 @@
+.loader {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  min-block-size: clamp(290px, 55vh, 560px);
+  color: var(--muted);
+  --sheet-edge: color-mix(in srgb, var(--accent) 52%, transparent);
+  --sheet-face: color-mix(in srgb, var(--accent) 21%, var(--surface));
+  --sheet-glint: color-mix(in srgb, var(--accent) 36%, var(--surface));
+}
+
+.page {
+  min-block-size: 100svh;
+}
+
+.compact {
+  min-block-size: 270px;
+}
+
+.scene {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 168px;
+  block-size: 122px;
+  perspective: 520px;
+}
+
+.compact .scene {
+  inline-size: 130px;
+  block-size: 95px;
+  scale: 0.8;
+}
+
+.halo {
+  position: absolute;
+  inset: auto 6px 3px;
+  block-size: 64px;
+  background: radial-gradient(
+    ellipse at center,
+    color-mix(in srgb, var(--accent) 20%, transparent),
+    transparent 68%
+  );
+}
+
+.stack {
+  position: relative;
+  inline-size: 64px;
+  block-size: 64px;
+  transform-style: preserve-3d;
+  transform: rotateX(56deg) rotateZ(-36deg);
+  animation: tilt 2.8s ease-in-out infinite;
+}
+
+.sheet {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border: 1px solid var(--sheet-edge);
+  border-radius: 12px;
+  box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--accent) 18%, transparent);
+  background: linear-gradient(
+    145deg,
+    var(--sheet-glint),
+    var(--sheet-face) 62%
+  );
+  transform: translateZ(var(--depth));
+  animation: separate 2.8s ease-in-out infinite;
+}
+
+.bottom {
+  --depth: -19px;
+  --lift: -29px;
+}
+
+.middle {
+  --depth: 0px;
+  --lift: 2px;
+}
+
+.top {
+  --depth: 19px;
+  --lift: 36px;
+  border-color: var(--accent);
+}
+
+.etching {
+  position: absolute;
+  inset: 16px 14px;
+  border-radius: 1px;
+  opacity: 0.7;
+  background:
+    linear-gradient(var(--accent), var(--accent)) left 3px / 82% 1px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) left 13px / 60% 1px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) left 23px / 40% 1px no-repeat;
+}
+
+.label {
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+@keyframes tilt {
+  0%,
+  100% {
+    transform: rotateX(56deg) rotateZ(-36deg);
+  }
+  50% {
+    transform: translateY(-6px) rotateX(48deg) rotateZ(-21deg);
+  }
+}
+
+@keyframes separate {
+  50% {
+    transform: translateZ(var(--lift));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stack,
+  .sheet {
+    animation: none;
+  }
+}
+
+:global([data-reduce="yes"]) .stack,
+:global([data-reduce="yes"]) .sheet {
+  animation: none;
+}
