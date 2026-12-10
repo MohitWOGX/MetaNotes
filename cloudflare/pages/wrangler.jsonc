@@ -1,0 +1,8 @@
+{
+  "name": "metanotes",
+  "pages_build_output_dir": "./public",
+  "compatibility_date": "2026-12-10",
+  "services": [
+    { "binding": "METANOTES", "service": "metanotes" }
+  ]
+}

@@ -156,7 +156,12 @@ test("focus sessions can pause and resume after a reload", async ({ page }) => {
   let dialog = page.getByRole("dialog");
   await dialog.getByLabel("Minutes").fill("2");
   await dialog.getByRole("button", { name: "Start timer" }).click();
+  const beforeScroll = await page.evaluate(() => window.scrollY);
+  await page.mouse.move(5, 5);
+  await page.mouse.wheel(0, 550);
+  await expect(page.locator("html")).toHaveCSS("overflow-y", "hidden");
   await dialog.getByRole("button", { name: "Pause" }).click();
+  expect(await page.evaluate(() => window.scrollY)).toBe(beforeScroll);
   const paused = await dialog.locator(".timer-digits").innerText();
   await page.reload();
   await page.getByRole("button", { name: "Start focus", exact: true }).click();
@@ -164,4 +169,13 @@ test("focus sessions can pause and resume after a reload", async ({ page }) => {
   await expect(dialog.locator(".timer-digits")).toHaveText(paused);
   await dialog.getByRole("button", { name: "Resume" }).click();
   await expect(dialog.getByRole("button", { name: "Pause" })).toBeVisible();
+});
+
+test("Today resumes the next learning milestone with a direct video", async ({ page }) => {
+  await page.goto("/demo");
+  await page.getByRole("button", { name: "Continue learning: React essentials" }).click();
+  const video = page.getByRole("link", { name: /Learn React with practice projects/ });
+  await expect(video).toBeVisible();
+  await expect(video).toHaveAttribute("href", "https://www.youtube.com/watch?v=x4rFhThSX04");
+  await expect(video.locator("img")).toHaveAttribute("src", /x4rFhThSX04/);
 });

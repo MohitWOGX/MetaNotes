@@ -1,0 +1,88 @@
+.developer-page {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+}
+.developer-wrap {
+  width: min(1220px, calc(100% - clamp(36px, 9vw, 144px)));
+  margin-inline: auto;
+}
+.developer-header, .developer-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding-block: 1.25rem;
+}
+.developer-header { border-bottom: 1px solid var(--line); }
+.developer-footer { border-top: 1px solid var(--line); }
+.developer-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  color: var(--text);
+  font-weight: 750;
+}
+.developer-main {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: clamp(2rem, 7vw, 7rem);
+  padding-block: clamp(2.75rem, 8vw, 6.5rem);
+}
+.developer-role {
+  color: var(--accent);
+  font-weight: 700;
+}
+.developer-copy h1 {
+  margin-block: .7rem 1rem;
+  font-family: var(--heading);
+  font-size: clamp(3.5rem, 8vw, 7.5rem);
+  line-height: .92;
+  letter-spacing: -.055em;
+}
+.developer-copy p + p {
+  margin-top: .85rem;
+}
+.developer-copy .developer-intro {
+  font-size: clamp(1.15rem, 2vw, 1.5rem);
+  color: var(--text);
+  line-height: 1.45;
+}
+.developer-copy p:not(.developer-role, .developer-intro) {
+  color: var(--muted);
+  font-size: 1rem;
+}
+.developer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .7rem;
+  margin-top: 1.65rem;
+}
+.developer-print {
+  position: relative;
+  margin: 0;
+  background: var(--raised);
+  overflow: hidden;
+  aspect-ratio: 5 / 4;
+  border-radius: 2px;
+  box-shadow: var(--shadow);
+}
+.developer-print img { object-fit: cover; }
+.developer-footer a { display: inline-flex; align-items: center; gap: .4rem; }
+.developer-footer a:hover { text-decoration: underline; text-underline-offset: .25em; }
+@media (prefers-reduced-motion: no-preference) {
+  .developer-page [data-enter] { animation: developer-arrive 550ms cubic-bezier(.2,.7,.2,1) both; }
+  .developer-page .developer-print { animation-delay: 90ms; }
+  .developer-print img, .developer-links .button { transition: transform 200ms ease; }
+  .developer-print:hover img { transform: scale(1.025); }
+  .developer-links .button:hover { transform: translateY(-2px); }
+  @keyframes developer-arrive {
+    from { opacity: 0; transform: translateY(14px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
+@media (max-width: 760px) {
+  .developer-main { grid-template-columns: 1fr; }
+  .developer-print { aspect-ratio: 7 / 4; }
+}

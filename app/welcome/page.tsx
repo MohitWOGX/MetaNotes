@@ -69,6 +69,7 @@ export default function Welcome() {
       </main>
       <footer className="field-foot field-wrap">
         <span className="field-brand"><MetaMark />MetaNotes</span>
+        <Link href="/developer">Developer <ArrowUpRight size={14} /></Link>
         <a href="#intro">Back to top ↑</a>
       </footer>
     </div>

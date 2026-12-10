@@ -1100,6 +1100,14 @@ kbd {
 .item-button small {
   display: block;
 }
+html:has(dialog.modal[open]),
+body:has(dialog.modal[open]) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+html {
+  scrollbar-gutter: stable;
+}
 .modal {
   padding: 0;
   color: var(--text);
@@ -1468,6 +1476,39 @@ kbd {
 .milestone-resources svg {
   display: inline;
   vertical-align: middle;
+}
+.milestone-resources li:has(.milestone-video) {
+  list-style: none;
+  margin-inline-start: -1.1rem;
+}
+.milestone-resources .milestone-video {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem;
+  max-width: 32rem;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  text-decoration: none;
+}
+.milestone-video:hover span {
+  text-decoration: underline;
+}
+.milestone-video img {
+  width: clamp(72px, 20vw, 112px);
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 0.3rem;
+  background: var(--surface);
+}
+.milestone-video small {
+  display: block;
+  color: var(--muted);
+}
+.milestone-video svg {
+  margin-inline-start: auto;
 }
 .milestone-body p {
   white-space: pre-wrap;

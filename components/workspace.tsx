@@ -858,6 +858,7 @@ export default function Workspace({
           <div className="form-stack">
             <p>MetaNotes is a personal workspace for writing notes, planning your day, and tracking what you finish.</p>
             <p className="muted">Use roadmaps to break a learning goal into milestones, or a whiteboard to sketch ideas before turning them into tasks.</p>
+            <Link href="/developer" target="_blank" rel="noopener" className="button">Meet the developer</Link>
             <button type="button" className="button" onClick={() => setOverlay("")}>
               Back to workspace
             </button>

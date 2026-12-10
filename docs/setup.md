@@ -24,6 +24,25 @@ For Gemini, set `AI_PROVIDER=gemini` and `GEMINI_API_KEY` in `.env.local` or you
 
 The assistant is scoped to learning and roadmaps. Enable workspace context in Settings to let it use your goals and milestone progress. The quota defaults to 30 user requests per account per day. Other supported providers use `AI_PROVIDER`, `AI_MODEL`, and `AI_API_KEY`, plus `AI_BASE_URL` for a compatible endpoint.
 
+## Deploy on Cloudflare Workers
+
+Use Cloudflare Workers and the OpenNext adapter to deploy the full Next.js app.
+
+```sh
+npx wrangler login
+npm run build:cloudflare
+npm run deploy:cloudflare
+```
+
+Set the Supabase and AI environment values on the **metanotes** Worker. Provide the public Supabase variables in the build environment as well. Keep privileged keys in Worker secrets. Set `APP_URL` and the Supabase Auth Site URL to `https://metanotes.pages.dev` and allow its `/auth/callback` and `/auth/callback?recovery=1` URLs.
+
+The public Pages project forwards requests through a service binding to the private Worker. Deploy the Pages entry point after changing its configuration.
+
+```sh
+cd cloudflare/pages
+npx wrangler pages deploy public --project-name metanotes --branch main
+```
+
 ## Deploy on Vercel
 
 Import this project as a Next.js application and set its environment variables in Vercel. Set `APP_URL` to the canonical HTTPS URL for that environment and register the Supabase redirect URLs for that deployment. Run the migration before sending production traffic. A signup test should use the deployed domain and approved SMTP configuration.

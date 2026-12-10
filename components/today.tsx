@@ -68,6 +68,9 @@ export default function Today({
     .sort((a, b) => (a.time ?? "").localeCompare(b.time ?? ""));
   const count = tasks.filter((e) => e.status === "done").length;
   const roadmap = forKind(entries, "roadmap")[0];
+  const nextMilestone = roadmap?.status === "active"
+    ? roadmap.data.milestones?.find((step) => !step.completedAt && !step.optional)
+    : undefined;
   const reflection = day.find((e) => e.kind === "reflection");
   const minutes = recordedMinutes(logged);
   const current = streak(
@@ -142,13 +145,18 @@ export default function Today({
         </div>
         <div className="desk-print" aria-hidden="true" />
       </section>
-      {date === today && (nextTask || recent.length > 0) && (
+      {date === today && (nextTask || nextMilestone || recent.length > 0) && (
         <section className="panel resume-panel">
           <PanelHead icon={<NotebookPen size={18} />} title="Resume work" />
           <div className="resume-items">
             {nextTask && (
               <button type="button" className="item-button" onClick={() => edit(nextTask)}>
                 <ListChecks size={16} /> <span>Next task: {nextTask.title}</span>
+              </button>
+            )}
+            {roadmap && nextMilestone && (
+              <button type="button" className="item-button" onClick={() => open("Roadmaps", roadmap.id)}>
+                <Route size={16} /> <span>Continue learning: {nextMilestone.title}</span>
               </button>
             )}
             {recent.map((note) => (

@@ -6,6 +6,8 @@ export default defineConfig([
   ...ts,
   globalIgnores([
     ".next/**",
+    ".open-next/**",
+    ".wrangler/**",
     ".agents/skills/**",
     ".claude/skills/**",
     "next-env.d.ts",

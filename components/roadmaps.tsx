@@ -1,9 +1,8 @@
 "use client";
 import { useState, type FormEvent } from "react";
-import { roadmapResources } from "@/lib/roadmap-resources";
+import { prepareMilestoneChime } from "@/lib/milestone-chime";
 import {
   ArrowDown,
-  ArrowUpRight,
   ArrowUp,
   Check,
   ChevronDown,
@@ -34,6 +33,7 @@ import {
   post,
   Progress,
 } from "./ui";
+import MilestoneResources from "./milestone-resources";
 
 const newStep = (title = ""): Milestone => ({
   id: crypto.randomUUID(),
@@ -117,8 +117,10 @@ export default function Roadmaps({
       : Promise.resolve(false);
   async function toggle(m: Milestone) {
     if (roadmap?.status === "paused" || roadmap?.status === "archived") return;
-    if (
-      (await commit(
+    const chime = m.completedAt ? undefined : prepareMilestoneChime();
+    let saved = false;
+    try {
+      saved = await commit(
         milestones.map((e) =>
           e.id === m.id
             ? {
@@ -127,8 +129,11 @@ export default function Roadmaps({
               }
             : e,
         ),
-      ))
-    ) {
+      );
+    } finally {
+      void chime?.(saved);
+    }
+    if (saved) {
       setCelebrated(m.completedAt ? null : m.id);
       if (!m.completedAt) notify("Milestone completed");
     }
@@ -408,18 +413,7 @@ export default function Roadmaps({
                             {m.description ||
                               "Add an objective and completion criteria for this milestone."}
                           </p>
-                          <div className="milestone-resources" aria-label="Free learning resources" role="group">
-                            <strong>Free learning resources</strong>
-                            <ul>
-                              {roadmapResources(roadmap.title, m.title).map(({ label, href }) => (
-                                <li key={href}>
-                                  <a href={href} target="_blank" rel="noreferrer">
-                                    {label} <ArrowUpRight size={13} aria-hidden="true" />
-                                  </a>
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
+                          <MilestoneResources roadmap={roadmap.title} milestone={m.title} />
                           {m.checklist.map((task) => (
                             <label className="check-label" key={task.id}>
                               <input
